@@ -733,7 +733,9 @@ func (r *ApplicationResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	plan.ID = types.StringValue(createdApp.ID)
-	if createdApp.AppName != "" {
+	// Dokploy appends a random suffix to app_name. Keep the configured
+	// prefix; only an app_name Dokploy generated entirely is stored as is.
+	if createdApp.AppName != "" && (plan.AppName.IsNull() || plan.AppName.IsUnknown()) {
 		plan.AppName = types.StringValue(createdApp.AppName)
 	}
 
@@ -1287,7 +1289,8 @@ func (r *ApplicationResource) saveEnvironment(appID string, plan *ApplicationRes
 }
 
 func updatePlanFromApplication(plan *ApplicationResourceModel, app *client.Application) {
-	if app.AppName != "" {
+	// Keep a configured app_name prefix (Dokploy appends a suffix to it).
+	if app.AppName != "" && (plan.AppName.IsNull() || plan.AppName.IsUnknown()) {
 		plan.AppName = types.StringValue(app.AppName)
 	}
 	if app.SourceType != "" {
@@ -1341,7 +1344,9 @@ func updatePlanFromApplication(plan *ApplicationResourceModel, app *client.Appli
 			plan.GithubBranch = types.StringValue(app.Branch)
 		}
 	}
-	if app.BuildPath != "" {
+	// Dokploy sets "/" by default: only store it when configured, as for
+	// the GitLab build path below.
+	if app.BuildPath != "" && (app.BuildPath != "/" || !plan.BuildPath.IsNull() || !plan.GithubBuildPath.IsNull()) {
 		if plan.BuildPath.IsNull() || plan.BuildPath.IsUnknown() {
 			plan.BuildPath = types.StringValue(app.BuildPath)
 		}
@@ -1564,7 +1569,8 @@ func readApplicationIntoState(state *ApplicationResourceModel, app *client.Appli
 	if app.EnvironmentID != "" {
 		state.EnvironmentID = types.StringValue(app.EnvironmentID)
 	}
-	if app.AppName != "" {
+	// Keep a configured app_name prefix (Dokploy appends a suffix to it).
+	if app.AppName != "" && (state.AppName.IsNull() || state.AppName.IsUnknown()) {
 		state.AppName = types.StringValue(app.AppName)
 	}
 	if app.Description != "" {
