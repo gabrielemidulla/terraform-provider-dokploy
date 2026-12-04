@@ -150,7 +150,8 @@ type ApplicationResourceModel struct {
 	Enabled  types.Bool   `tfsdk:"enabled"`
 
 	// Deployment options
-	DeployOnCreate types.Bool `tfsdk:"deploy_on_create"`
+	DeployOnCreate   types.Bool `tfsdk:"deploy_on_create"`
+	RedeployOnUpdate types.Bool `tfsdk:"redeploy_on_update"`
 
 	// Application status (computed)
 	ApplicationStatus types.String `tfsdk:"application_status"`
@@ -628,6 +629,10 @@ func (r *ApplicationResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Optional:    true,
 				Description: "Trigger a deployment after creating the application.",
 			},
+			"redeploy_on_update": schema.BoolAttribute{
+				Optional:    true,
+				Description: "Trigger a deployment after any change to the application, so that a new docker_image, env or other setting actually rolls out. Without it, changes only take effect at the next deployment.",
+			},
 
 			// Application status (computed)
 			"application_status": schema.StringAttribute{
@@ -921,6 +926,18 @@ func (r *ApplicationResource) Update(ctx context.Context, req resource.UpdateReq
 
 	diags = resp.State.Set(ctx, plan)
 	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// 7. Roll the change out if requested. Terraform only calls Update when
+	// something changed, so this deploys exactly when the config did.
+	if plan.RedeployOnUpdate.ValueBool() {
+		if err := r.client.DeployApplication(appID, plan.ServerID.ValueString()); err != nil {
+			resp.Diagnostics.AddError("Error deploying application after update",
+				fmt.Sprintf("The update was saved but its deployment did not start: %s", err))
+		}
+	}
 }
 
 func (r *ApplicationResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
