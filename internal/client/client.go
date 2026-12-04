@@ -4205,6 +4205,12 @@ func (c *DokployClient) UpdatePostgres(postgres Postgres) (*Postgres, error) {
 }
 
 // DeletePostgres removes a PostgreSQL instance by ID.
+// DeployPostgres starts (or restarts) a PostgreSQL instance's container.
+func (c *DokployClient) DeployPostgres(id string) error {
+	_, err := c.doRequest("POST", "postgres.deploy", map[string]string{"postgresId": id})
+	return err
+}
+
 func (c *DokployClient) DeletePostgres(id string) error {
 	payload := map[string]string{
 		"postgresId": id,
