@@ -4001,6 +4001,68 @@ func (c *DokployClient) DeleteServer(id string) error {
 	return err
 }
 
+// ServerValidation is what server.validate reports as installed on a server.
+type ServerValidation struct {
+	Docker struct {
+		Enabled bool `json:"enabled"`
+	} `json:"docker"`
+	Traefik struct {
+		Enabled bool `json:"enabled"`
+	} `json:"traefik"`
+	IsDokployNetworkInstalled bool `json:"isDokployNetworkInstalled"`
+	IsSwarmInstalled          bool `json:"isSwarmInstalled"`
+}
+
+// Missing lists what a server of the given type still lacks to be usable.
+// Build servers only need Docker; deploy servers also run Traefik on the
+// swarm's dokploy-network.
+func (v ServerValidation) Missing(serverType string) []string {
+	var missing []string
+	if !v.Docker.Enabled {
+		missing = append(missing, "Docker")
+	}
+	if serverType == "build" {
+		return missing
+	}
+	if !v.IsSwarmInstalled {
+		missing = append(missing, "Docker Swarm")
+	}
+	if !v.IsDokployNetworkInstalled {
+		missing = append(missing, "dokploy-network")
+	}
+	if !v.Traefik.Enabled {
+		missing = append(missing, "Traefik")
+	}
+	return missing
+}
+
+// serverSetupTimeout bounds a server setup, which installs Docker, Traefik
+// and the build tools over SSH and can take minutes.
+const serverSetupTimeout = 20 * time.Minute
+
+// SetupServer installs what Dokploy needs on a server. Dokploy reports
+// success even when the setup failed, so check the result with
+// ValidateServer.
+func (c *DokployClient) SetupServer(id string) error {
+	long := *c
+	long.HTTPClient = &http.Client{Timeout: serverSetupTimeout}
+	_, err := long.doRequest("POST", "server.setup", map[string]string{"serverId": id})
+	return err
+}
+
+// ValidateServer reports what is installed on a server.
+func (c *DokployClient) ValidateServer(id string) (*ServerValidation, error) {
+	resp, err := c.doRequest("GET", "server.validate?serverId="+url.QueryEscape(id), nil)
+	if err != nil {
+		return nil, err
+	}
+	var v ServerValidation
+	if err := json.Unmarshal(resp, &v); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal server validation: %w", err)
+	}
+	return &v, nil
+}
+
 // --- Postgres ---
 
 // Postgres represents a PostgreSQL database instance.

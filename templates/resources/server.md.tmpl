@@ -9,6 +9,8 @@ description: |-
 
 Manages a remote server for Dokploy deployments or builds. Servers can be used to distribute workloads across multiple machines.
 
+Creating a server also sets it up, like the **Setup Server** button in the dashboard: Dokploy installs Docker, Traefik and the build tools over SSH. The apply fails if the server does not validate afterwards, and the server is then marked tainted so the next apply replaces it.
+
 ## Example Usage
 
 ### Basic Server
