@@ -850,6 +850,7 @@ type Application struct {
 	// Runtime configuration (application.update)
 	// Note: The API accepts and returns memoryLimit/memoryReservation/cpuLimit/cpuReservation as strings
 	AutoDeploy        bool                `json:"autoDeploy"`
+	RefreshToken      string              `json:"refreshToken"` // Secret part of the deploy webhook URL.
 	Replicas          int                 `json:"replicas"`
 	MemoryLimit       json.Number         `json:"memoryLimit"`
 	MemoryReservation json.Number         `json:"memoryReservation"`

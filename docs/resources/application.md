@@ -560,6 +560,7 @@ resource "dokploy_application" "drop_app" {
 
 - `application_status` (String) Current status of the application: idle, running, done, error.
 - `id` (String) The unique identifier of the application.
+- `refresh_token` (String, Sensitive) Token in the application's deploy webhook, `<host>/api/deploy/<refresh_token>`. A POST to it redeploys the application when `auto_deploy` is true.
 
 ## Import
 
