@@ -155,6 +155,7 @@ type ApplicationResourceModel struct {
 
 	// Application status (computed)
 	ApplicationStatus types.String `tfsdk:"application_status"`
+	RefreshToken      types.String `tfsdk:"refresh_token"`
 
 	// Docker Swarm configuration (stored as JSON strings)
 	HealthCheckSwarm     types.String `tfsdk:"health_check_swarm"`
@@ -638,6 +639,15 @@ func (r *ApplicationResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"application_status": schema.StringAttribute{
 				Computed:    true,
 				Description: "Current status of the application: idle, running, done, error.",
+			},
+			"refresh_token": schema.StringAttribute{
+				Computed:  true,
+				Sensitive: true,
+				Description: "Token in the application's deploy webhook, `<host>/api/deploy/<refresh_token>`. " +
+					"A POST to it redeploys the application when `auto_deploy` is true.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 
 			// Docker Swarm configuration
@@ -1511,6 +1521,7 @@ func updatePlanFromApplication(plan *ApplicationResourceModel, app *client.Appli
 
 	// Application status (computed)
 	plan.ApplicationStatus = types.StringValue(app.ApplicationStatus)
+	plan.RefreshToken = types.StringValue(app.RefreshToken)
 
 	// Docker Swarm fields - convert maps to JSON strings
 	if app.HealthCheckSwarm != nil {
@@ -1847,6 +1858,7 @@ func readApplicationIntoState(state *ApplicationResourceModel, app *client.Appli
 
 	// Application status (computed)
 	state.ApplicationStatus = types.StringValue(app.ApplicationStatus)
+	state.RefreshToken = types.StringValue(app.RefreshToken)
 
 	// Docker Swarm fields - convert maps to JSON strings
 	if app.HealthCheckSwarm != nil {
