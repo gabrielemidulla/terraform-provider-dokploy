@@ -12,6 +12,15 @@ import (
 	"time"
 )
 
+// nullIfEmpty sends an unset string as JSON null, for API fields that must be
+// present but may be null.
+func nullIfEmpty(s string) interface{} {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
 // ErrNotFound is returned when a resource is not found (404).
 var ErrNotFound = errors.New("resource not found")
 
@@ -1472,21 +1481,14 @@ type SaveDockerProviderInput struct {
 // SaveDockerProvider configures the docker provider settings for an application.
 // Corresponds to application.saveDockerProvider endpoint.
 func (c *DokployClient) SaveDockerProvider(input SaveDockerProviderInput) error {
+	// The endpoint requires every one of these keys, each of which may be
+	// null: a public image has no username, password or registry URL.
 	payload := map[string]interface{}{
 		"applicationId": input.ApplicationID,
-	}
-
-	if input.DockerImage != "" {
-		payload["dockerImage"] = input.DockerImage
-	}
-	if input.Username != "" {
-		payload["username"] = input.Username
-	}
-	if input.Password != "" {
-		payload["password"] = input.Password
-	}
-	if input.RegistryUrl != "" {
-		payload["registryUrl"] = input.RegistryUrl
+		"dockerImage":   nullIfEmpty(input.DockerImage),
+		"username":      nullIfEmpty(input.Username),
+		"password":      nullIfEmpty(input.Password),
+		"registryUrl":   nullIfEmpty(input.RegistryUrl),
 	}
 	if input.RegistryId != "" {
 		payload["registryId"] = input.RegistryId
@@ -3945,11 +3947,7 @@ func (c *DokployClient) CreateServer(server Server) (*Server, error) {
 	}
 
 	// server.create requires the field, but accepts null for no description.
-	if server.Description != "" {
-		payload["description"] = server.Description
-	} else {
-		payload["description"] = nil
-	}
+	payload["description"] = nullIfEmpty(server.Description)
 	// Note: command is NOT accepted by server.create API, only by server.update.
 
 	resp, err := c.doRequest("POST", "server.create", payload)
