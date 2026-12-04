@@ -170,7 +170,7 @@ func (r *ServerResource) Create(ctx context.Context, req resource.CreateRequest,
 
 	plan.ID = types.StringValue(createdServer.ID)
 	plan.Name = types.StringValue(createdServer.Name)
-	plan.Description = types.StringValue(createdServer.Description)
+	plan.Description = stringOrNull(createdServer.Description)
 	plan.IPAddress = types.StringValue(createdServer.IPAddress)
 	plan.Port = types.Int64Value(int64(createdServer.Port))
 	plan.Username = types.StringValue(createdServer.Username)
@@ -246,7 +246,7 @@ func (r *ServerResource) Read(ctx context.Context, req resource.ReadRequest, res
 	}
 
 	state.Name = types.StringValue(server.Name)
-	state.Description = types.StringValue(server.Description)
+	state.Description = stringOrNull(server.Description)
 	state.IPAddress = types.StringValue(server.IPAddress)
 	state.Port = types.Int64Value(int64(server.Port))
 	state.Username = types.StringValue(server.Username)
@@ -286,7 +286,7 @@ func (r *ServerResource) Update(ctx context.Context, req resource.UpdateRequest,
 	}
 
 	plan.Name = types.StringValue(updatedServer.Name)
-	plan.Description = types.StringValue(updatedServer.Description)
+	plan.Description = stringOrNull(updatedServer.Description)
 	plan.IPAddress = types.StringValue(updatedServer.IPAddress)
 	plan.Port = types.Int64Value(int64(updatedServer.Port))
 	plan.Username = types.StringValue(updatedServer.Username)

@@ -3944,8 +3944,11 @@ func (c *DokployClient) CreateServer(server Server) (*Server, error) {
 		"serverType": server.ServerType,
 	}
 
+	// server.create requires the field, but accepts null for no description.
 	if server.Description != "" {
 		payload["description"] = server.Description
+	} else {
+		payload["description"] = nil
 	}
 	// Note: command is NOT accepted by server.create API, only by server.update.
 

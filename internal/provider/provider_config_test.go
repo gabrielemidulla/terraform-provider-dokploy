@@ -16,3 +16,12 @@ func TestAPIBaseURL(t *testing.T) {
 		}
 	}
 }
+
+func TestStringOrNull(t *testing.T) {
+	if got := stringOrNull(""); !got.IsNull() {
+		t.Errorf(`stringOrNull("") = %v, want null`, got)
+	}
+	if got := stringOrNull("x"); got.ValueString() != "x" {
+		t.Errorf(`stringOrNull("x") = %v, want "x"`, got)
+	}
+}

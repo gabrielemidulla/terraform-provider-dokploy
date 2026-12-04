@@ -79,7 +79,7 @@ func (r *ProjectResource) Create(ctx context.Context, req resource.CreateRequest
 	// Update state
 	plan.ID = types.StringValue(project.ID)
 	plan.Name = types.StringValue(project.Name)
-	plan.Description = types.StringValue(project.Description)
+	plan.Description = stringOrNull(project.Description)
 
 	diags = resp.State.Set(ctx, plan)
 	resp.Diagnostics.Append(diags...)
@@ -100,7 +100,7 @@ func (r *ProjectResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	state.Name = types.StringValue(project.Name)
-	state.Description = types.StringValue(project.Description)
+	state.Description = stringOrNull(project.Description)
 
 	diags = resp.State.Set(ctx, state)
 	resp.Diagnostics.Append(diags...)
@@ -132,7 +132,7 @@ func (r *ProjectResource) Update(ctx context.Context, req resource.UpdateRequest
 	// Update state
 	plan.ID = types.StringValue(project.ID)
 	plan.Name = types.StringValue(project.Name)
-	plan.Description = types.StringValue(project.Description)
+	plan.Description = stringOrNull(project.Description)
 
 	diags = resp.State.Set(ctx, plan)
 	resp.Diagnostics.Append(diags...)

@@ -98,7 +98,7 @@ func (r *EnvironmentResource) Create(ctx context.Context, req resource.CreateReq
 			for _, e := range project.Environments {
 				if e.Name == plan.Name.ValueString() {
 					plan.ID = types.StringValue(e.ID)
-					plan.Description = types.StringValue(e.Description)
+					plan.Description = stringOrNull(e.Description)
 					found = true
 					break
 				}
@@ -114,7 +114,7 @@ func (r *EnvironmentResource) Create(ctx context.Context, req resource.CreateReq
 		}
 	} else {
 		plan.ID = types.StringValue(env.ID)
-		plan.Description = types.StringValue(env.Description)
+		plan.Description = stringOrNull(env.Description)
 	}
 
 	diags = resp.State.Set(ctx, plan)
@@ -140,7 +140,7 @@ func (r *EnvironmentResource) Read(ctx context.Context, req resource.ReadRequest
 	for _, env := range project.Environments {
 		if env.ID == state.ID.ValueString() {
 			state.Name = types.StringValue(env.Name)
-			state.Description = types.StringValue(env.Description)
+			state.Description = stringOrNull(env.Description)
 			found = true
 			break
 		}
@@ -177,7 +177,7 @@ func (r *EnvironmentResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	plan.Name = types.StringValue(updatedEnv.Name)
-	plan.Description = types.StringValue(updatedEnv.Description)
+	plan.Description = stringOrNull(updatedEnv.Description)
 
 	diags = resp.State.Set(ctx, plan)
 	resp.Diagnostics.Append(diags...)
