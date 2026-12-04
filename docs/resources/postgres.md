@@ -17,7 +17,7 @@ Manages a PostgreSQL database instance in Dokploy.
 
 ### Required
 
-- `app_name` (String) Application name prefix for the PostgreSQL instance. Dokploy will append a random suffix.
+- `app_name` (String) Application name prefix for the PostgreSQL instance. Dokploy will append a random suffix; the full name is internal_host.
 - `database_name` (String) Name of the database to create.
 - `database_password` (String, Sensitive) Password for the database user.
 - `database_user` (String) Database user name.
@@ -29,6 +29,7 @@ Manages a PostgreSQL database instance in Dokploy.
 - `command` (String) Custom command to run in the container.
 - `cpu_limit` (String) CPU limit for the container.
 - `cpu_reservation` (String) CPU reservation for the container.
+- `deploy_on_create` (Boolean) Start the database after creating it. Without it, it stays idle until deployed from Dokploy.
 - `description` (String) Description of the PostgreSQL instance.
 - `docker_image` (String) Docker image to use (defaults to postgres:15).
 - `env` (String) Environment variables for the container.
@@ -42,3 +43,4 @@ Manages a PostgreSQL database instance in Dokploy.
 
 - `application_status` (String) Current status of the PostgreSQL application (idle, running, done, error).
 - `id` (String) Unique identifier for the PostgreSQL instance.
+- `internal_host` (String) Hostname other services in Dokploy reach the database at: app_name with the suffix Dokploy appended.

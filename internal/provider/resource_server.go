@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/ahmedali6/terraform-provider-dokploy/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -47,7 +49,7 @@ func (r *ServerResource) Metadata(_ context.Context, req resource.MetadataReques
 
 func (r *ServerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages a remote server for Dokploy deployments or builds.",
+		Description: "Manages a remote server for Dokploy deployments or builds. Creating one also sets it up (installs Docker, Traefik and the build tools over SSH) and fails if the setup did not complete.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -168,7 +170,7 @@ func (r *ServerResource) Create(ctx context.Context, req resource.CreateRequest,
 
 	plan.ID = types.StringValue(createdServer.ID)
 	plan.Name = types.StringValue(createdServer.Name)
-	plan.Description = types.StringValue(createdServer.Description)
+	plan.Description = stringOrNull(createdServer.Description)
 	plan.IPAddress = types.StringValue(createdServer.IPAddress)
 	plan.Port = types.Int64Value(int64(createdServer.Port))
 	plan.Username = types.StringValue(createdServer.Username)
@@ -177,9 +179,53 @@ func (r *ServerResource) Create(ctx context.Context, req resource.CreateRequest,
 	plan.ServerStatus = types.StringValue(createdServer.ServerStatus)
 	plan.Command = types.StringValue(createdServer.Command)
 
+	// Save the server before setting it up: if setup fails, Terraform marks
+	// it tainted and replaces it on the next apply instead of losing track.
 	diags = resp.State.Set(ctx, plan)
 	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if err := r.setUp(ctx, createdServer.ID, createdServer.ServerType); err != nil {
+		resp.Diagnostics.AddError("Error setting up server", err.Error())
+	}
 }
+
+// setUp installs what Dokploy needs on a new server, like the Setup Server
+// button in the dashboard, then waits until the server validates.
+func (r *ServerResource) setUp(ctx context.Context, id, serverType string) error {
+	if err := r.client.SetupServer(id); err != nil {
+		return err
+	}
+	// Dokploy reports success even when the setup failed, so check what was
+	// actually installed. It may finish shortly after the request returns.
+	var missing []string
+	for attempt := 0; attempt < serverValidateAttempts; attempt++ {
+		v, err := r.client.ValidateServer(id)
+		if err != nil {
+			return err
+		}
+		missing = v.Missing(serverType)
+		if len(missing) == 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(serverValidateInterval):
+		}
+	}
+	return fmt.Errorf(
+		"setup did not install %s; the server's setup log in Dokploy shows why",
+		strings.Join(missing, ", "))
+}
+
+// A setup that returned is checked for up to a minute before giving up.
+const (
+	serverValidateAttempts = 12
+	serverValidateInterval = 5 * time.Second
+)
 
 func (r *ServerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state ServerResourceModel
@@ -200,7 +246,7 @@ func (r *ServerResource) Read(ctx context.Context, req resource.ReadRequest, res
 	}
 
 	state.Name = types.StringValue(server.Name)
-	state.Description = types.StringValue(server.Description)
+	state.Description = stringOrNull(server.Description)
 	state.IPAddress = types.StringValue(server.IPAddress)
 	state.Port = types.Int64Value(int64(server.Port))
 	state.Username = types.StringValue(server.Username)
@@ -240,7 +286,7 @@ func (r *ServerResource) Update(ctx context.Context, req resource.UpdateRequest,
 	}
 
 	plan.Name = types.StringValue(updatedServer.Name)
-	plan.Description = types.StringValue(updatedServer.Description)
+	plan.Description = stringOrNull(updatedServer.Description)
 	plan.IPAddress = types.StringValue(updatedServer.IPAddress)
 	plan.Port = types.Int64Value(int64(updatedServer.Port))
 	plan.Username = types.StringValue(updatedServer.Username)

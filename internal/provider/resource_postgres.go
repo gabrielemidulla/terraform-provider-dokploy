@@ -46,6 +46,8 @@ type PostgresResourceModel struct {
 	ApplicationStatus types.String `tfsdk:"application_status"`
 	Replicas          types.Int64  `tfsdk:"replicas"`
 	ServerID          types.String `tfsdk:"server_id"`
+	InternalHost      types.String `tfsdk:"internal_host"`
+	DeployOnCreate    types.Bool   `tfsdk:"deploy_on_create"`
 }
 
 func (r *PostgresResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -69,7 +71,7 @@ func (r *PostgresResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			},
 			"app_name": schema.StringAttribute{
 				Required:    true,
-				Description: "Application name prefix for the PostgreSQL instance. Dokploy will append a random suffix.",
+				Description: "Application name prefix for the PostgreSQL instance. Dokploy will append a random suffix; the full name is internal_host.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -162,6 +164,17 @@ func (r *PostgresResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
+			"internal_host": schema.StringAttribute{
+				Computed:    true,
+				Description: "Hostname other services in Dokploy reach the database at: app_name with the suffix Dokploy appended.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"deploy_on_create": schema.BoolAttribute{
+				Optional:    true,
+				Description: "Start the database after creating it. Without it, it stays idle until deployed from Dokploy.",
+			},
 		},
 	}
 }
@@ -240,11 +253,24 @@ func (r *PostgresResource) Create(ctx context.Context, req resource.CreateReques
 		}
 	}
 
-	// Set state from created resource
+	// Set state from created resource, keeping the user-provided app_name
+	// prefix as Read and Update do: the suffixed name is internal_host.
+	appNamePrefix := plan.AppName
 	r.mapPostgresToState(&plan, createdPostgres)
+	plan.AppName = appNamePrefix
 
 	diags = resp.State.Set(ctx, plan)
 	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if plan.DeployOnCreate.ValueBool() {
+		if err := r.client.DeployPostgres(createdPostgres.PostgresID); err != nil {
+			resp.Diagnostics.AddError("Error deploying PostgreSQL instance",
+				fmt.Sprintf("The instance was created but its deployment did not start: %s", err))
+		}
+	}
 }
 
 func (r *PostgresResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -349,6 +375,7 @@ func (r *PostgresResource) mapPostgresToState(state *PostgresResourceModel, post
 	state.ID = types.StringValue(postgres.PostgresID)
 	state.Name = types.StringValue(postgres.Name)
 	state.AppName = types.StringValue(postgres.AppName)
+	state.InternalHost = types.StringValue(postgres.AppName)
 	state.EnvironmentID = types.StringValue(postgres.EnvironmentID)
 	state.ApplicationStatus = types.StringValue(postgres.ApplicationStatus)
 	state.DatabaseName = types.StringValue(postgres.DatabaseName)

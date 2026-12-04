@@ -150,7 +150,8 @@ type ApplicationResourceModel struct {
 	Enabled  types.Bool   `tfsdk:"enabled"`
 
 	// Deployment options
-	DeployOnCreate types.Bool `tfsdk:"deploy_on_create"`
+	DeployOnCreate   types.Bool `tfsdk:"deploy_on_create"`
+	RedeployOnUpdate types.Bool `tfsdk:"redeploy_on_update"`
 
 	// Application status (computed)
 	ApplicationStatus types.String `tfsdk:"application_status"`
@@ -628,6 +629,10 @@ func (r *ApplicationResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Optional:    true,
 				Description: "Trigger a deployment after creating the application.",
 			},
+			"redeploy_on_update": schema.BoolAttribute{
+				Optional:    true,
+				Description: "Trigger a deployment after any change to the application, so that a new docker_image, env or other setting actually rolls out. Without it, changes only take effect at the next deployment.",
+			},
 
 			// Application status (computed)
 			"application_status": schema.StringAttribute{
@@ -728,7 +733,9 @@ func (r *ApplicationResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	plan.ID = types.StringValue(createdApp.ID)
-	if createdApp.AppName != "" {
+	// Dokploy appends a random suffix to app_name. Keep the configured
+	// prefix; only an app_name Dokploy generated entirely is stored as is.
+	if createdApp.AppName != "" && (plan.AppName.IsNull() || plan.AppName.IsUnknown()) {
 		plan.AppName = types.StringValue(createdApp.AppName)
 	}
 
@@ -921,6 +928,18 @@ func (r *ApplicationResource) Update(ctx context.Context, req resource.UpdateReq
 
 	diags = resp.State.Set(ctx, plan)
 	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// 7. Roll the change out if requested. Terraform only calls Update when
+	// something changed, so this deploys exactly when the config did.
+	if plan.RedeployOnUpdate.ValueBool() {
+		if err := r.client.DeployApplication(appID, plan.ServerID.ValueString()); err != nil {
+			resp.Diagnostics.AddError("Error deploying application after update",
+				fmt.Sprintf("The update was saved but its deployment did not start: %s", err))
+		}
+	}
 }
 
 func (r *ApplicationResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -1270,7 +1289,8 @@ func (r *ApplicationResource) saveEnvironment(appID string, plan *ApplicationRes
 }
 
 func updatePlanFromApplication(plan *ApplicationResourceModel, app *client.Application) {
-	if app.AppName != "" {
+	// Keep a configured app_name prefix (Dokploy appends a suffix to it).
+	if app.AppName != "" && (plan.AppName.IsNull() || plan.AppName.IsUnknown()) {
 		plan.AppName = types.StringValue(app.AppName)
 	}
 	if app.SourceType != "" {
@@ -1324,7 +1344,9 @@ func updatePlanFromApplication(plan *ApplicationResourceModel, app *client.Appli
 			plan.GithubBranch = types.StringValue(app.Branch)
 		}
 	}
-	if app.BuildPath != "" {
+	// Dokploy sets "/" by default: only store it when configured, as for
+	// the GitLab build path below.
+	if app.BuildPath != "" && (app.BuildPath != "/" || !plan.BuildPath.IsNull() || !plan.GithubBuildPath.IsNull()) {
 		if plan.BuildPath.IsNull() || plan.BuildPath.IsUnknown() {
 			plan.BuildPath = types.StringValue(app.BuildPath)
 		}
@@ -1547,7 +1569,8 @@ func readApplicationIntoState(state *ApplicationResourceModel, app *client.Appli
 	if app.EnvironmentID != "" {
 		state.EnvironmentID = types.StringValue(app.EnvironmentID)
 	}
-	if app.AppName != "" {
+	// Keep a configured app_name prefix (Dokploy appends a suffix to it).
+	if app.AppName != "" && (state.AppName.IsNull() || state.AppName.IsUnknown()) {
 		state.AppName = types.StringValue(app.AppName)
 	}
 	if app.Description != "" {

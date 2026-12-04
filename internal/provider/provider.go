@@ -2,10 +2,13 @@ package provider
 
 import (
 	"context"
+	"os"
+	"strings"
 
 	"github.com/ahmedali6/terraform-provider-dokploy/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/function"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -33,13 +36,13 @@ func (p *DokployProvider) Schema(_ context.Context, _ provider.SchemaRequest, re
 	resp.Schema = schema.Schema{
 		Attributes: map[string]schema.Attribute{
 			"host": schema.StringAttribute{
-				Required:    true,
-				Description: "The URL of your Dokploy instance (e.g., https://dokploy.example.com/api)",
+				Optional:    true,
+				Description: "The URL of your Dokploy instance, with or without the trailing /api (e.g., https://dokploy.example.com). Defaults to the DOKPLOY_URL environment variable.",
 			},
 			"api_key": schema.StringAttribute{
-				Required:    true,
+				Optional:    true,
 				Sensitive:   true,
-				Description: "Your Dokploy API Key",
+				Description: "Your Dokploy API Key. Defaults to the DOKPLOY_API_KEY environment variable.",
 			},
 		},
 	}
@@ -67,12 +70,34 @@ func (p *DokployProvider) Configure(ctx context.Context, req provider.ConfigureR
 		)
 	}
 
-	if config.Host.IsNull() || config.ApiKey.IsNull() {
+	// Unknown values are only known at apply time; resources get configured
+	// again then.
+	if config.Host.IsUnknown() || config.ApiKey.IsUnknown() {
 		return
 	}
 
-	// Create client
-	c := client.NewDokployClient(config.Host.ValueString(), config.ApiKey.ValueString())
+	// Same variables as the Dokploy MCP server, so one shell setup serves both.
+	host := config.Host.ValueString()
+	if host == "" {
+		host = os.Getenv("DOKPLOY_URL")
+	}
+	apiKey := config.ApiKey.ValueString()
+	if apiKey == "" {
+		apiKey = os.Getenv("DOKPLOY_API_KEY")
+	}
+	if host == "" {
+		resp.Diagnostics.AddAttributeError(path.Root("host"), "Missing Dokploy URL",
+			"Set host in the provider block or the DOKPLOY_URL environment variable.")
+	}
+	if apiKey == "" {
+		resp.Diagnostics.AddAttributeError(path.Root("api_key"), "Missing Dokploy API key",
+			"Set api_key in the provider block or the DOKPLOY_API_KEY environment variable.")
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	c := client.NewDokployClient(apiBaseURL(host), apiKey)
 
 	// Make client available to resources
 	resp.ResourceData = c
@@ -150,4 +175,14 @@ func New(version string) func() provider.Provider {
 	return func() provider.Provider {
 		return &DokployProvider{version: version}
 	}
+}
+
+// apiBaseURL returns the API endpoint of a Dokploy instance, whether its URL
+// was given with or without the trailing /api.
+func apiBaseURL(host string) string {
+	host = strings.TrimRight(host, "/")
+	if strings.HasSuffix(host, "/api") {
+		return host
+	}
+	return host + "/api"
 }

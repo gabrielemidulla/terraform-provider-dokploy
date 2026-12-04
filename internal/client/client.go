@@ -12,6 +12,15 @@ import (
 	"time"
 )
 
+// nullIfEmpty sends an unset string as JSON null, for API fields that must be
+// present but may be null.
+func nullIfEmpty(s string) interface{} {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
 // ErrNotFound is returned when a resource is not found (404).
 var ErrNotFound = errors.New("resource not found")
 
@@ -863,19 +872,19 @@ type Application struct {
 	EndpointSpecSwarm    map[string]interface{}   `json:"endpointSpecSwarm"`
 
 	// Preview deployments (application.update)
-	IsPreviewDeploymentsActive            bool   `json:"isPreviewDeploymentsActive"`
-	PreviewEnv                            string `json:"previewEnv"`
-	PreviewBuildArgs                      string `json:"previewBuildArgs"`
-	PreviewBuildSecrets                   string `json:"previewBuildSecrets"`
+	IsPreviewDeploymentsActive            bool            `json:"isPreviewDeploymentsActive"`
+	PreviewEnv                            string          `json:"previewEnv"`
+	PreviewBuildArgs                      string          `json:"previewBuildArgs"`
+	PreviewBuildSecrets                   string          `json:"previewBuildSecrets"`
 	PreviewLabels                         json.RawMessage `json:"previewLabels"`
-	PreviewWildcard                       string `json:"previewWildcard"`
-	PreviewPort                           int64  `json:"previewPort"`
-	PreviewHttps                          bool   `json:"previewHttps"`
-	PreviewPath                           string `json:"previewPath"`
-	PreviewCertificateType                string `json:"previewCertificateType"`
-	PreviewCustomCertResolver             string `json:"previewCustomCertResolver"`
-	PreviewLimit                          int64  `json:"previewLimit"`
-	PreviewRequireCollaboratorPermissions bool   `json:"previewRequireCollaboratorPermissions"`
+	PreviewWildcard                       string          `json:"previewWildcard"`
+	PreviewPort                           int64           `json:"previewPort"`
+	PreviewHttps                          bool            `json:"previewHttps"`
+	PreviewPath                           string          `json:"previewPath"`
+	PreviewCertificateType                string          `json:"previewCertificateType"`
+	PreviewCustomCertResolver             string          `json:"previewCustomCertResolver"`
+	PreviewLimit                          int64           `json:"previewLimit"`
+	PreviewRequireCollaboratorPermissions bool            `json:"previewRequireCollaboratorPermissions"`
 
 	// Rollback configuration
 	RollbackActive     bool   `json:"rollbackActive"`
@@ -1059,7 +1068,7 @@ func (c *DokployClient) DeleteApplication(id string) error {
 	payload := map[string]string{
 		"applicationId": id,
 	}
-	_, err := c.doRequest("POST", "application.remove", payload)
+	_, err := c.doRequest("POST", "application.delete", payload)
 	return err
 }
 
@@ -1472,21 +1481,14 @@ type SaveDockerProviderInput struct {
 // SaveDockerProvider configures the docker provider settings for an application.
 // Corresponds to application.saveDockerProvider endpoint.
 func (c *DokployClient) SaveDockerProvider(input SaveDockerProviderInput) error {
+	// The endpoint requires every one of these keys, each of which may be
+	// null: a public image has no username, password or registry URL.
 	payload := map[string]interface{}{
 		"applicationId": input.ApplicationID,
-	}
-
-	if input.DockerImage != "" {
-		payload["dockerImage"] = input.DockerImage
-	}
-	if input.Username != "" {
-		payload["username"] = input.Username
-	}
-	if input.Password != "" {
-		payload["password"] = input.Password
-	}
-	if input.RegistryUrl != "" {
-		payload["registryUrl"] = input.RegistryUrl
+		"dockerImage":   nullIfEmpty(input.DockerImage),
+		"username":      nullIfEmpty(input.Username),
+		"password":      nullIfEmpty(input.Password),
+		"registryUrl":   nullIfEmpty(input.RegistryUrl),
 	}
 	if input.RegistryId != "" {
 		payload["registryId"] = input.RegistryId
@@ -2554,7 +2556,7 @@ func (c *DokployClient) DeleteDomain(id string) error {
 	payload := map[string]string{
 		"domainId": id,
 	}
-	_, err := c.doRequest("POST", "domain.remove", payload)
+	_, err := c.doRequest("POST", "domain.delete", payload)
 	return err
 }
 
@@ -3944,9 +3946,8 @@ func (c *DokployClient) CreateServer(server Server) (*Server, error) {
 		"serverType": server.ServerType,
 	}
 
-	if server.Description != "" {
-		payload["description"] = server.Description
-	}
+	// server.create requires the field, but accepts null for no description.
+	payload["description"] = nullIfEmpty(server.Description)
 	// Note: command is NOT accepted by server.create API, only by server.update.
 
 	resp, err := c.doRequest("POST", "server.create", payload)
@@ -3999,6 +4000,68 @@ func (c *DokployClient) DeleteServer(id string) error {
 	}
 	_, err := c.doRequest("POST", "server.remove", payload)
 	return err
+}
+
+// ServerValidation is what server.validate reports as installed on a server.
+type ServerValidation struct {
+	Docker struct {
+		Enabled bool `json:"enabled"`
+	} `json:"docker"`
+	Traefik struct {
+		Enabled bool `json:"enabled"`
+	} `json:"traefik"`
+	IsDokployNetworkInstalled bool `json:"isDokployNetworkInstalled"`
+	IsSwarmInstalled          bool `json:"isSwarmInstalled"`
+}
+
+// Missing lists what a server of the given type still lacks to be usable.
+// Build servers only need Docker; deploy servers also run Traefik on the
+// swarm's dokploy-network.
+func (v ServerValidation) Missing(serverType string) []string {
+	var missing []string
+	if !v.Docker.Enabled {
+		missing = append(missing, "Docker")
+	}
+	if serverType == "build" {
+		return missing
+	}
+	if !v.IsSwarmInstalled {
+		missing = append(missing, "Docker Swarm")
+	}
+	if !v.IsDokployNetworkInstalled {
+		missing = append(missing, "dokploy-network")
+	}
+	if !v.Traefik.Enabled {
+		missing = append(missing, "Traefik")
+	}
+	return missing
+}
+
+// serverSetupTimeout bounds a server setup, which installs Docker, Traefik
+// and the build tools over SSH and can take minutes.
+const serverSetupTimeout = 20 * time.Minute
+
+// SetupServer installs what Dokploy needs on a server. Dokploy reports
+// success even when the setup failed, so check the result with
+// ValidateServer.
+func (c *DokployClient) SetupServer(id string) error {
+	long := *c
+	long.HTTPClient = &http.Client{Timeout: serverSetupTimeout}
+	_, err := long.doRequest("POST", "server.setup", map[string]string{"serverId": id})
+	return err
+}
+
+// ValidateServer reports what is installed on a server.
+func (c *DokployClient) ValidateServer(id string) (*ServerValidation, error) {
+	resp, err := c.doRequest("GET", "server.validate?serverId="+url.QueryEscape(id), nil)
+	if err != nil {
+		return nil, err
+	}
+	var v ServerValidation
+	if err := json.Unmarshal(resp, &v); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal server validation: %w", err)
+	}
+	return &v, nil
 }
 
 // --- Postgres ---
@@ -4143,6 +4206,12 @@ func (c *DokployClient) UpdatePostgres(postgres Postgres) (*Postgres, error) {
 }
 
 // DeletePostgres removes a PostgreSQL instance by ID.
+// DeployPostgres starts (or restarts) a PostgreSQL instance's container.
+func (c *DokployClient) DeployPostgres(id string) error {
+	_, err := c.doRequest("POST", "postgres.deploy", map[string]string{"postgresId": id})
+	return err
+}
+
 func (c *DokployClient) DeletePostgres(id string) error {
 	payload := map[string]string{
 		"postgresId": id,
