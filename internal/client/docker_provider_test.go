@@ -13,7 +13,7 @@ func TestSaveDockerProviderSendsNullsForPublicImages(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Errorf("decoding body: %v", err)
 		}
-		w.Write([]byte("true"))
+		_, _ = w.Write([]byte("true"))
 	}))
 	defer srv.Close()
 

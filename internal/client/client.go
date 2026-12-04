@@ -872,19 +872,19 @@ type Application struct {
 	EndpointSpecSwarm    map[string]interface{}   `json:"endpointSpecSwarm"`
 
 	// Preview deployments (application.update)
-	IsPreviewDeploymentsActive            bool   `json:"isPreviewDeploymentsActive"`
-	PreviewEnv                            string `json:"previewEnv"`
-	PreviewBuildArgs                      string `json:"previewBuildArgs"`
-	PreviewBuildSecrets                   string `json:"previewBuildSecrets"`
+	IsPreviewDeploymentsActive            bool            `json:"isPreviewDeploymentsActive"`
+	PreviewEnv                            string          `json:"previewEnv"`
+	PreviewBuildArgs                      string          `json:"previewBuildArgs"`
+	PreviewBuildSecrets                   string          `json:"previewBuildSecrets"`
 	PreviewLabels                         json.RawMessage `json:"previewLabels"`
-	PreviewWildcard                       string `json:"previewWildcard"`
-	PreviewPort                           int64  `json:"previewPort"`
-	PreviewHttps                          bool   `json:"previewHttps"`
-	PreviewPath                           string `json:"previewPath"`
-	PreviewCertificateType                string `json:"previewCertificateType"`
-	PreviewCustomCertResolver             string `json:"previewCustomCertResolver"`
-	PreviewLimit                          int64  `json:"previewLimit"`
-	PreviewRequireCollaboratorPermissions bool   `json:"previewRequireCollaboratorPermissions"`
+	PreviewWildcard                       string          `json:"previewWildcard"`
+	PreviewPort                           int64           `json:"previewPort"`
+	PreviewHttps                          bool            `json:"previewHttps"`
+	PreviewPath                           string          `json:"previewPath"`
+	PreviewCertificateType                string          `json:"previewCertificateType"`
+	PreviewCustomCertResolver             string          `json:"previewCustomCertResolver"`
+	PreviewLimit                          int64           `json:"previewLimit"`
+	PreviewRequireCollaboratorPermissions bool            `json:"previewRequireCollaboratorPermissions"`
 
 	// Rollback configuration
 	RollbackActive     bool   `json:"rollbackActive"`

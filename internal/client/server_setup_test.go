@@ -47,12 +47,12 @@ func TestSetupAndValidateServer(t *testing.T) {
 			if err := json.NewDecoder(r.Body).Decode(&setupBody); err != nil {
 				t.Errorf("decoding setup body: %v", err)
 			}
-			w.Write([]byte("true"))
+			_, _ = w.Write([]byte("true"))
 		case r.Method == http.MethodGet && r.URL.Path == "/server.validate":
 			if got := r.URL.Query().Get("serverId"); got != "srv-1" {
 				t.Errorf("validate serverId = %q, want srv-1", got)
 			}
-			w.Write([]byte(`{"docker":{"version":"28.5.2","enabled":true},` +
+			_, _ = w.Write([]byte(`{"docker":{"version":"28.5.2","enabled":true},` +
 				`"traefik":{"version":"0.0.0","enabled":false},` +
 				`"isDokployNetworkInstalled":true,"isSwarmInstalled":true}`))
 		default:
